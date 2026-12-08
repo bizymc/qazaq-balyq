@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #fff4ed;
+  --color-brand-100: #ffe5d4;
+  --color-brand-500: #f26a2e;
+  --color-brand-600: #e3541a;
+  --color-brand-700: #bc3f12;
+  --color-cocoa-900: #3b1d10;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html { -webkit-tap-highlight-color: transparent; }
+body { @apply bg-slate-50 text-slate-900 antialiased; }
+
+@layer components {
+  .card { @apply rounded-2xl bg-white border border-slate-200 shadow-sm; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 h-12 font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none; }
+  .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 h-12 font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none bg-brand-500 text-white hover:bg-brand-600; }
+  .btn-secondary { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 h-12 font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none bg-white border border-slate-300 text-slate-800 hover:bg-slate-50; }
+  .btn-danger { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 h-12 font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none bg-red-600 text-white hover:bg-red-700; }
+  .btn-sm { @apply h-9 px-3 text-sm rounded-lg; }
+  .input { @apply w-full h-12 rounded-xl border border-slate-300 bg-white px-3 text-base outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100; }
+  .label { @apply block text-sm font-medium text-slate-600 mb-1; }
+  .chip { @apply inline-flex items-center rounded-full px-3 h-9 text-sm border whitespace-nowrap; }
+  .chip-on { @apply inline-flex items-center rounded-full px-3 h-9 text-sm border whitespace-nowrap bg-cocoa-900 text-white border-cocoa-900; }
+  .chip-off { @apply inline-flex items-center rounded-full px-3 h-9 text-sm border whitespace-nowrap bg-white text-slate-700 border-slate-300; }
+  .badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
+  .tbl { @apply w-full text-sm; }
+  .tbl th { @apply text-left font-medium text-slate-500 px-3 py-2 border-b border-slate-200 bg-slate-50 whitespace-nowrap; }
+  .tbl td { @apply px-3 py-2 border-b border-slate-100 align-top; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+  .card { border: none; box-shadow: none; }
+  .tbl { font-size: 10px; }
+}
