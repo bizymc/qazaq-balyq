@@ -1,15 +1,15 @@
 "use client";
 import { UNITS, compatibleUnits } from "@/lib/format";
 
-export function QtyInput({ baseUnit, qty, unit, onQty, onUnit, label = "Количество" }: {
-  baseUnit: string; qty: string; unit: string; onQty: (v: string) => void; onUnit: (u: string) => void; label?: string;
+export function QtyInput({ baseUnit, qty, unit, onQty, onUnit, label = "Количество", autoFocus = true }: {
+  baseUnit: string; qty: string; unit: string; onQty: (v: string) => void; onUnit: (u: string) => void; label?: string; autoFocus?: boolean;
 }) {
   const units = compatibleUnits(baseUnit);
   return (
     <div>
       <span className="label">{label}</span>
       <div className="flex gap-2">
-        <input className="input text-xl font-semibold" inputMode="decimal" placeholder="0" value={qty}
+        <input className="input text-xl font-semibold" inputMode="decimal" placeholder="0" value={qty} autoFocus={autoFocus}
           onChange={(e) => onQty(e.target.value.replace(/[^\d.,]/g, ""))} />
         {units.map((u) => (
           <button type="button" key={u} onClick={() => onUnit(u)}

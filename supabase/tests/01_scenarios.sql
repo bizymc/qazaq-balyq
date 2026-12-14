@@ -42,7 +42,9 @@ select qa.ok(qa.bal(1::smallint, 'Сазан') = 20, 'Тест 1: Navoi саза
 select public.op_receipt('10000000-0000-0000-0000-000000000001', 1::smallint, qa.pid('Сазан'), 20, 'kg', 1800, 'Рынок', 'Тест 1');
 select qa.ok(qa.bal(1::smallint, 'Сазан') = 20, 'Тест 1: повторный запрос не создал второй приход');
 -- граммы переводятся в кг
+select public.set_current_location(2::smallint);
 select public.op_receipt(gen_random_uuid(), 2::smallint, qa.pid('Судак'), 500, 'g', null, null, null);
+select public.set_current_location(1::smallint);
 select qa.ok(qa.bal(2::smallint, 'Судак') = 0.5, 'Единицы: 500 г = 0,5 кг');
 do $$ begin
   perform public.op_receipt(gen_random_uuid(), 1::smallint, qa.pid('Сазан'), 1, 'l', null, null, null);
@@ -60,6 +62,7 @@ select qa.ok(qa.bal(2::smallint, 'Сазан') = 0,  'Тест 2: Esenjan ещё
 select qa.ok((select network_qty from public.v_stock where product_name = 'Сазан') = 20, 'Тест 2: в сети всего 20 кг (15 + 5 в пути)');
 -- приём на Esenjan другим сотрудником
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+select public.set_current_location(2::smallint);
 select public.transfer_receive('20000000-0000-0000-0000-000000000002', t.id,
   (select jsonb_agg(jsonb_build_object('item_id', ti.id, 'qty_received', ti.qty_sent)) from public.transfer_items ti where ti.transfer_id = t.id), null)
   from public.transfers t where t.number = 1;

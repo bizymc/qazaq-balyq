@@ -6,15 +6,16 @@ import { useToast } from "@/components/Toast";
 import { useStock, qtyAt } from "@/components/useStock";
 import { ProductPicker } from "@/components/ProductPicker";
 import { QtyInput } from "@/components/QtyInput";
-import { Empty, Field, PageTitle, Segmented } from "@/components/ui";
-import { LOCATIONS, STATUS_COLOR, STATUS_LABEL, UNITS, errText, fmtDateTime, fmtQty, locName, newRequestId, parseNum, toBase } from "@/lib/format";
+import { ConfirmDialog, CurrentLocation, Empty, Field, PageTitle, Segmented } from "@/components/ui";
+import { STATUS_COLOR, STATUS_LABEL, UNITS, errText, fmtDateTime, fmtQty, locName, newRequestId, parseNum, toBase } from "@/lib/format";
 import type { ProductRow, TransferRow } from "@/lib/types";
 
 type Line = { product: ProductRow; qty: number; unit: string };
 
 export default function TransferPage() {
   const { location } = useApp();
-  const [tab, setTab] = useState<"send" | "incoming" | "all">("send");
+  const [tab, setTab] = useState<"send" | "incoming" | "all">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "incoming" ? "incoming" : "send");
   const [incoming, setIncoming] = useState(0);
   return (
     <div className="mx-auto max-w-2xl">
@@ -36,8 +37,9 @@ function SendForm() {
   const { location } = useApp();
   const toast = useToast();
   const { rows, reload } = useStock();
-  const [from, setFrom] = useState<number>(location);
+  const from = location;
   const to = from === 1 ? 2 : 1;
+  const [ask, setAsk] = useState<Line[] | null>(null);
   const [product, setProduct] = useState<ProductRow | null>(null);
   const [qty, setQty] = useState("");
   const [unit, setUnit] = useState("kg");
@@ -57,31 +59,34 @@ function SendForm() {
     setLines([...lines, { product, qty: n, unit }]); setProduct(null); setQty("");
   }
 
-  async function send() {
+  function prepare() {
     const all = [...lines];
     if (product && n > 0) {
       if (over) return toast("Недостаточно остатка", "error");
       if (!all.some((l) => l.product.product_id === product.product_id)) all.push({ product, qty: n, unit });
     }
     if (all.length === 0) return toast("Добавьте продукт и количество", "error");
+    setAsk(all);
+  }
+
+  async function send() {
+    const all = ask ?? [];
     setBusy(true);
     const { error } = await supabaseBrowser().rpc("transfer_send", {
       p_request_id: reqId, p_from: from, p_to: to, p_comment: comment || null,
       p_items: all.map((l) => ({ product_id: l.product.product_id, qty: l.qty, unit: l.unit })),
     });
     setBusy(false);
+    setAsk(null);
     if (error) return toast(errText(error), "error");
-    toast(`Отправлено ${locName(from)} → ${locName(to)}. Товар «в пути» до подтверждения получения.`);
+    toast(`Отправлено ${locName(from)} → ${locName(to)}. Товар «в пути», пока ${locName(to)} не подтвердит получение.`);
     setReqId(newRequestId()); setLines([]); setProduct(null); setQty(""); setComment("");
     reload();
   }
 
   return (
     <div className="card space-y-4 p-4">
-      <Field label="Откуда → Куда">
-        <Segmented value={from} onChange={(v) => { setFrom(v); setLines([]); }}
-          options={LOCATIONS.map((l) => ({ value: l.id, label: `${l.name} → ${locName(l.id === 1 ? 2 : 1)}` }))} />
-      </Field>
+      <CurrentLocation name={`${locName(from)} → ${locName(to)}`} />
       {lines.length > 0 && (
         <div className="rounded-xl bg-slate-50 p-3">
           {lines.map((l, i) => (
@@ -101,9 +106,15 @@ function SendForm() {
         </>
       )}
       <Field label="Комментарий"><input className="input" value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
-      <button className="btn-primary w-full text-lg" disabled={busy} onClick={send}>
-        {busy ? "Отправляем…" : `Отправить в ${locName(to)}`}
+      <button className="btn-primary w-full text-lg" disabled={busy || (!product && lines.length === 0)} onClick={prepare}>
+        Отправить в {locName(to)}
       </button>
+      <ConfirmDialog open={!!ask} title={`Отправить в ${locName(to)}?`} confirmLabel="Да, отправить" busy={busy}
+        onConfirm={send} onCancel={() => setAsk(null)}>
+        <p className="mb-2 font-semibold">{locName(from)} → {locName(to)}</p>
+        {(ask ?? []).map((l, i) => <p key={i} className="text-lg">• {l.product.product_name} — <b>{fmtQty(l.qty, UNITS[l.unit].name)}</b></p>)}
+        <p className="mt-2 text-sm text-slate-500">Товар сразу уйдёт с остатка {locName(from)}.</p>
+      </ConfirmDialog>
     </div>
   );
 }
@@ -141,7 +152,7 @@ function TransferCard({ t, location, onDone }: { t: TransferRow; location: numbe
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [reqId] = useState(newRequestId);
-  const canReceive = open && (t.to_location_id === location || profile.role !== "worker");
+  const canReceive = open && (t.to_location_id === location || profile.role === "owner" || profile.role === "manager");
 
   async function receive() {
     const items = t.items.map((i) => ({ item_id: i.id, qty_received: parseNum(recv[i.id]) }));
@@ -153,10 +164,12 @@ function TransferCard({ t, location, onDone }: { t: TransferRow; location: numbe
     toast(data === "partial" ? "Принято частично. Расхождение зафиксировано." : "Товар принят полностью");
     onDone();
   }
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [why, setWhy] = useState("Ошибся — отправил случайно");
   async function cancel() {
-    const why = prompt("Причина отмены перемещения:");
-    if (!why) return;
+    setBusy(true);
     const { error } = await supabaseBrowser().rpc("transfer_cancel", { p_request_id: newRequestId(), p_transfer: t.id, p_comment: why });
+    setBusy(false); setCancelOpen(false);
     if (error) return toast(errText(error), "error");
     toast("Перемещение отменено, товар вернулся на " + t.from_name); onDone();
   }
@@ -198,9 +211,19 @@ function TransferCard({ t, location, onDone }: { t: TransferRow; location: numbe
           <p className="text-xs text-slate-500">Если пришло меньше — исправьте число. Разница будет записана как расхождение.</p>
         </div>
       )}
-      {open && (profile.role !== "worker" || t.from_location_id === location) && (
-        <button className="mt-2 text-sm text-red-600" onClick={cancel}>Отменить перемещение</button>
+      {open && (profile.role === "owner" || profile.role === "manager" || t.from_location_id === location) && (
+        <button className="btn-secondary btn-sm mt-3 text-red-700" onClick={() => setCancelOpen(true)}>Отменить перемещение</button>
       )}
+      <ConfirmDialog open={cancelOpen} title={`Отменить перемещение №${t.number}?`} confirmLabel="Да, отменить" danger busy={busy}
+        onConfirm={cancel} onCancel={() => setCancelOpen(false)}>
+        <p className="mb-3">Товар вернётся на {t.from_name}. Причина:</p>
+        <div className="grid gap-2">
+          {["Ошибся — отправил случайно", "Не тот продукт или количество", "Отправку отменили"].map((w) => (
+            <button key={w} type="button" onClick={() => setWhy(w)}
+              className={`rounded-xl border px-3 py-3 text-left ${why === w ? "border-cocoa-900 bg-cocoa-900 text-white" : "border-slate-300"}`}>{w}</button>
+          ))}
+        </div>
+      </ConfirmDialog>
       {t.receive_comment && <p className="mt-2 text-sm text-slate-600">Комментарий получателя: {t.receive_comment}</p>}
     </div>
   );

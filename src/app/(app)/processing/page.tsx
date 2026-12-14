@@ -5,8 +5,8 @@ import { useApp } from "@/components/AppContext";
 import { useToast } from "@/components/Toast";
 import { useStock, qtyAt } from "@/components/useStock";
 import { ProductPicker } from "@/components/ProductPicker";
-import { Field, PageTitle, Segmented } from "@/components/ui";
-import { LOCATIONS, errText, fmtDateTime, fmtNum, newRequestId, parseNum } from "@/lib/format";
+import { CurrentLocation, Field, PageTitle } from "@/components/ui";
+import { LOCATIONS, errText, fmtDateTime, fmtNum, locName, newRequestId, parseNum } from "@/lib/format";
 import type { ProductRow } from "@/lib/types";
 
 type Proc = { id: string; created_at: string; location_id: number; source_qty: number; cleaned_qty: number | null; output_qty: number; loss_qty: number; yield_pct: number;
@@ -16,7 +16,8 @@ export default function ProcessingPage() {
   const { location } = useApp();
   const toast = useToast();
   const { rows, reload } = useStock();
-  const [loc, setLoc] = useState<number>(location);
+  const loc = location;
+  const [recipeProducts, setRecipeProducts] = useState<Set<string>>(new Set());
   const [src, setSrc] = useState<ProductRow | null>(null);
   const [out, setOut] = useState<ProductRow | null>(null);
   const [sq, setSq] = useState(""); const [cq, setCq] = useState(""); const [oq, setOq] = useState("");
@@ -29,6 +30,10 @@ export default function ProcessingPage() {
       .order("created_at", { ascending: false }).limit(20).then(({ data }) => setHist((data ?? []) as Proc[]));
   }, []);
   useEffect(() => { loadHist(); }, [loadHist]);
+  useEffect(() => {
+    supabaseBrowser().from("recipe_lines").select("product_id, menu_items!inner(recipe_confirmed)").eq("menu_items.recipe_confirmed", true)
+      .then(({ data }) => setRecipeProducts(new Set((data ?? []).map((d: { product_id: string }) => d.product_id))));
+  }, []);
 
   const s = parseNum(sq), c = cq ? parseNum(cq) : null, o = parseNum(oq);
   const valid = s > 0 && o > 0 && o <= s && (c == null || (c <= s && o <= c));
@@ -47,9 +52,12 @@ export default function ProcessingPage() {
     <div className="mx-auto max-w-2xl">
       <PageTitle title="🔪 Обработка сырья" subtitle="Сырьё списывается, готовый продукт поступает" />
       <div className="card space-y-4 p-4">
-        <Segmented value={loc} onChange={setLoc} options={LOCATIONS.map((l) => ({ value: l.id, label: l.name }))} />
+        <CurrentLocation name={locName(loc)} />
         <ProductPicker rows={rows.filter((r) => r.kind !== "goods")} location={loc} value={src} onChange={setSrc} onlyInStock label="Сырьё (что обрабатываем)" />
         <ProductPicker rows={rows.filter((r) => r.product_id !== src?.product_id && (!src || r.unit_code === src.unit_code))} location={loc} value={out} onChange={setOut} label="Готовый продукт (что получаем)" />
+        {src && recipeProducts.has(src.product_id) && (
+          <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800"><b>Внимание:</b> «{src.product_name}» уже списывается по продажам (рецептуры в сыром весе). Если провести обработку, продукт спишется дважды. Для рыбы, которая продаётся по весу, обработку не используйте.</p>
+        )}
         {!out && <p className="text-xs text-slate-500">Нет нужного продукта (например, «Сазан очищенный»)? Владелец добавляет его в «Все продукты» с типом «Обработанный».</p>}
         <div className="grid grid-cols-3 gap-2">
           <Field label={`Исходный вес${src ? ", " + src.unit_name : ""}`}><input className="input" inputMode="decimal" value={sq} onChange={(e) => setSq(e.target.value)} /></Field>

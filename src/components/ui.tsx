@@ -47,3 +47,33 @@ export function Empty({ text }: { text: string }) {
 export function Spinner() {
   return <div className="py-8 text-center text-slate-400">Загрузка…</div>;
 }
+
+/** Окно подтверждения крупным шрифтом (вместо системного confirm) */
+export function ConfirmDialog({ open, title, children, confirmLabel = "Да, подтвердить", danger = false, busy = false, onConfirm, onCancel }: {
+  open: boolean; title: string; children?: React.ReactNode; confirmLabel?: string; danger?: boolean; busy?: boolean;
+  onConfirm: () => void; onCancel: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-3 sm:items-center" onClick={onCancel}>
+      <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <h2 className="mb-3 text-xl font-bold">{title}</h2>
+        <div className="mb-5 text-base text-slate-700">{children}</div>
+        <div className="grid grid-cols-2 gap-2">
+          <button className="btn-secondary" onClick={onCancel} disabled={busy}>Назад</button>
+          <button className={danger ? "btn-danger" : "btn-primary"} onClick={onConfirm} disabled={busy}>{busy ? "…" : confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Текущая точка крупно — меняется только в шапке */
+export function CurrentLocation({ name }: { name: string }) {
+  return (
+    <div className="flex items-center justify-between rounded-xl bg-cocoa-900 px-4 py-3 text-white">
+      <span className="text-sm opacity-80">Точка</span>
+      <span className="text-lg font-black tracking-wide">📍 {name.toUpperCase()}</span>
+    </div>
+  );
+}

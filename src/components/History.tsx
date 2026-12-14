@@ -3,7 +3,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Empty, Spinner } from "./ui";
-import { LOCATIONS, MOVEMENT_LABEL, REASON_LABEL, almatyDayEndISO, almatyDayStartISO, fmtDate, fmtNum, fmtTime } from "@/lib/format";
+import { useApp } from "./AppContext";
+import { useUndo } from "./useUndo";
+import { LOCATIONS, MOVEMENT_LABEL, REASON_LABEL, fmtDate, fmtNum, fmtTime } from "@/lib/format";
 import type { HistoryRow } from "@/lib/types";
 
 export type HistoryFilter = { location?: number | ""; movement?: string; userId?: string; productId?: string; q?: string; from?: string; to?: string };
@@ -12,6 +14,7 @@ const PAGE = 100;
 export function useHistory(f: HistoryFilter) {
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
   const [more, setMore] = useState(false);
+  const [tick, setTick] = useState(0);
   const fetchPage = useCallback(async (offset: number) => {
     let q = supabaseBrowser().from("v_history").select("*").order("id", { ascending: false }).range(offset, offset + PAGE - 1);
     if (f.location) q = q.eq("location_id", f.location);
@@ -19,11 +22,11 @@ export function useHistory(f: HistoryFilter) {
     if (f.userId) q = q.eq("user_id", f.userId);
     if (f.productId) q = q.eq("product_id", f.productId);
     if (f.q) q = q.ilike("product_name", `%${f.q}%`);
-    if (f.from) q = q.gte("created_at", almatyDayStartISO(f.from));
-    if (f.to) q = q.lte("created_at", almatyDayEndISO(f.to));
+    if (f.from) q = q.gte("business_date", f.from);
+    if (f.to) q = q.lte("business_date", f.to);
     const { data } = await q;
     return (data ?? []) as HistoryRow[];
-  }, [f.location, f.movement, f.userId, f.productId, f.q, f.from, f.to]);
+  }, [f.location, f.movement, f.userId, f.productId, f.q, f.from, f.to, tick]);
   useEffect(() => {
     let alive = true;
     setRows(null);
@@ -31,7 +34,7 @@ export function useHistory(f: HistoryFilter) {
     return () => { alive = false; clearTimeout(t); };
   }, [fetchPage]);
   const loadMore = async () => { const d = await fetchPage(rows?.length ?? 0); setRows([...(rows ?? []), ...d]); setMore(d.length === PAGE); };
-  return { rows, more, loadMore };
+  return { rows, more, loadMore, onChanged: () => setTick((t) => t + 1) };
 }
 
 export function HistoryFilters({ f, setF, users }: { f: HistoryFilter; setF: (f: HistoryFilter) => void; users?: { id: string; full_name: string }[] }) {
@@ -58,7 +61,12 @@ export function HistoryFilters({ f, setF, users }: { f: HistoryFilter; setF: (f:
   );
 }
 
-export function HistoryList({ rows, more, loadMore, showProduct = true }: { rows: HistoryRow[] | null; more: boolean; loadMore: () => void; showProduct?: boolean }) {
+export function HistoryList({ rows, more, loadMore, showProduct = true, onChanged }: { rows: HistoryRow[] | null; more: boolean; loadMore: () => void; showProduct?: boolean; onChanged?: () => void }) {
+  const { profile } = useApp();
+  const undo = useUndo(onChanged);
+  const canUndo = (r: HistoryRow) => !r.is_reversed && ["receipt", "expense", "initial"].includes(r.op_type) &&
+    (profile.role === "owner" || profile.role === "manager" ||
+     (profile.role === "worker" && r.user_id === profile.id && Date.now() - new Date(r.created_at).getTime() < 15 * 60 * 1000));
   if (!rows) return <Spinner />;
   if (rows.length === 0) return <Empty text="Операций не найдено" />;
   return (
@@ -68,8 +76,8 @@ export function HistoryList({ rows, more, loadMore, showProduct = true }: { rows
           <thead><tr><th>Дата</th><th>Точка</th><th>Операция</th>{showProduct && <th>Продукт</th>}<th className="text-right">Кол-во</th><th>Сотрудник</th><th>Причина / комментарий</th></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id}>
-                <td className="whitespace-nowrap">{fmtDate(r.created_at)}<div className="text-xs text-slate-500">{fmtTime(r.created_at)}</div></td>
+              <tr key={r.id} className={r.is_reversed ? "opacity-50 line-through" : ""}>
+                <td className="whitespace-nowrap">{fmtDate(r.created_at)}<div className="text-xs text-slate-500">{fmtTime(r.created_at)}{r.business_date && r.business_date !== new Date(r.created_at).toLocaleDateString("sv-SE", { timeZone: "Asia/Almaty" }) ? ` · смена ${r.business_date.split("-").reverse().join(".")}` : ""}</div></td>
                 <td>{r.location_name}</td>
                 <td className="whitespace-nowrap">{MOVEMENT_LABEL[r.movement] ?? r.movement}</td>
                 {showProduct && <td><Link className="hover:underline" href={`/product/${r.product_id}`}>{r.product_name}</Link></td>}
@@ -83,6 +91,10 @@ export function HistoryList({ rows, more, loadMore, showProduct = true }: { rows
                   {r.supplier && <span>Поставщик: {r.supplier}. </span>}
                   {r.unit_price != null && <span>Цена: {fmtNum(r.unit_price)} ₸. </span>}
                   {r.comment}
+                  {r.is_reversed && <span className="badge ml-1 bg-slate-200 text-slate-700 no-underline">отменено</span>}
+                  {canUndo(r) && (
+                    <button className="btn-secondary btn-sm ml-2 no-print" onClick={() => { if (window.confirm("Отменить эту операцию? Будет создана обратная запись.")) undo(r.operation_id); }}>Отменить</button>
+                  )}
                 </td>
               </tr>
             ))}

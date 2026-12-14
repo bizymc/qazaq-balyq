@@ -6,7 +6,7 @@ P="psql -h ${PGHOST:-/tmp} -p ${PGPORT:-5433} -U postgres -d qb -qtA"
 U='00000000-0000-0000-0000-00000000000b'
 $P -c "insert into auth.users (id,email) values ('00000000-0000-0000-0000-00000000000a','owner@qb.local'),('$U','aidos@qb.local')" >/dev/null
 $P -c "select public.bootstrap_owner('owner@qb.local','owner','Владелец')" >/dev/null
-$P -c "insert into public.profiles (id,login,full_name) values ('$U','aidos','Айдос')" >/dev/null
+$P -c "insert into public.profiles (id,login,full_name,current_location_id) values ('$U','aidos','Айдос',1)" >/dev/null
 AS="set role authenticated; select set_config('request.jwt.claim.sub','$U',false);"
 PID=$($P -c "select id from public.products where name='Сом'")
 $P -c "$AS select public.op_receipt(gen_random_uuid(),1::smallint,'$PID',30,'kg',null,null,null)" >/dev/null

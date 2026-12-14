@@ -4,17 +4,18 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { useApp } from "@/components/AppContext";
 import { useToast } from "@/components/Toast";
 import { useStock } from "@/components/useStock";
+import { useUndo } from "@/components/useUndo";
 import { ProductPicker } from "@/components/ProductPicker";
 import { QtyInput } from "@/components/QtyInput";
-import { Field, PageTitle, Segmented } from "@/components/ui";
-import { LOCATIONS, UNITS, errText, fmtQty, newRequestId, parseNum } from "@/lib/format";
+import { CurrentLocation, Field, PageTitle } from "@/components/ui";
+import { UNITS, errText, fmtQty, locName, newRequestId, parseNum } from "@/lib/format";
 import type { ProductRow } from "@/lib/types";
 
 export default function ReceiptPage() {
   const { location } = useApp();
   const toast = useToast();
   const { rows, reload } = useStock();
-  const [loc, setLoc] = useState<number>(location);
+  const undo = useUndo(reload);
   const [product, setProduct] = useState<ProductRow | null>(null);
   const [qty, setQty] = useState("");
   const [unit, setUnit] = useState("kg");
@@ -32,13 +33,13 @@ export default function ReceiptPage() {
     if (!product) return toast("Выберите продукт", "error");
     if (!(n > 0)) return toast("Введите количество больше нуля", "error");
     setBusy(true);
-    const { error } = await supabaseBrowser().rpc("op_receipt", {
-      p_request_id: reqId, p_location: loc, p_product: product.product_id, p_qty: n, p_unit: unit,
+    const { data: opId, error } = await supabaseBrowser().rpc("op_receipt", {
+      p_request_id: reqId, p_location: location, p_product: product.product_id, p_qty: n, p_unit: unit,
       p_price: price ? parseNum(price) : null, p_supplier: supplier || null, p_comment: comment || null,
     });
     setBusy(false);
     if (error) return toast(errText(error), "error");
-    toast(`Приход сохранён: ${product.product_name} +${fmtQty(n, UNITS[unit].name)} → ${LOCATIONS.find((l) => l.id === loc)?.name}`);
+    toast(`Приход: ${product.product_name} +${fmtQty(n, UNITS[unit].name)}`, "ok", { label: "Отменить", onClick: () => undo(opId as string) });
     setReqId(newRequestId()); setProduct(null); setQty(""); setPrice(""); setComment("");
     reload();
   }
@@ -47,10 +48,8 @@ export default function ReceiptPage() {
     <div className="mx-auto max-w-xl">
       <PageTitle title="📥 Приход" subtitle="Товар поступил на точку" />
       <div className="card space-y-4 p-4">
-        <Field label="Торговая точка">
-          <Segmented value={loc} onChange={setLoc} options={LOCATIONS.map((l) => ({ value: l.id, label: l.name }))} />
-        </Field>
-        <ProductPicker rows={rows} location={loc} value={product} onChange={pick} />
+        <CurrentLocation name={locName(location)} />
+        <ProductPicker rows={rows} location={location} value={product} onChange={pick} />
         {product && (
           <>
             <QtyInput baseUnit={product.unit_code} qty={qty} unit={unit} onQty={setQty} onUnit={setUnit} />

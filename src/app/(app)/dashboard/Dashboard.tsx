@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useStock } from "@/components/useStock";
 import { PageTitle, Spinner } from "@/components/ui";
-import { LOCATIONS, STATUS_LABEL, almatyDayEndISO, almatyDayStartISO, fmtDateTime, fmtNum, todayAlmaty } from "@/lib/format";
+import { LOCATIONS, STATUS_LABEL, fmtDateTime, fmtNum, todayAlmaty } from "@/lib/format";
 import type { TransferRow } from "@/lib/types";
 
-type Today = { location_id: number; name: string; products_in_stock: number; receipts_today: number; expenses_today: number; outgoing_in_transit: number; incoming_waiting: number };
+type Today = { location_id: number; name: string; products_in_stock: number; receipts_today: number; expenses_today: number; outgoing_in_transit: number; incoming_waiting: number; open_shortages: number };
+type Short = { id: string; location_name: string; product_name: string; unit_name: string; qty_open: number; business_date: string };
 type Mv = { product_id: string; location_id: number; movement: string; qty: number };
 
 export default function Dashboard() {
@@ -20,11 +21,13 @@ export default function Dashboard() {
   const [from, setFrom] = useState(todayAlmaty());
   const [to, setTo] = useState(todayAlmaty());
   const [mv, setMv] = useState<Mv[]>([]);
+  const [shorts, setShorts] = useState<Short[]>([]);
 
   useEffect(() => {
     const sb = supabaseBrowser();
     const load = () => {
       sb.from("v_location_today").select("*").order("location_id").then(({ data }) => setToday(data ?? []));
+      sb.from("v_shortages").select("*").eq("status", "open").order("created_at").then(({ data }) => setShorts((data ?? []) as Short[]));
       sb.from("v_transfers").select("*").in("status", ["sent", "in_transit", "partial"]).order("created_at", { ascending: false }).limit(30)
         .then(({ data }) => setTransit((data ?? []) as TransferRow[]));
     };
@@ -35,8 +38,8 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!from || !to) return;
-    supabaseBrowser().from("stock_movements").select("product_id, location_id, movement, qty")
-      .gte("created_at", almatyDayStartISO(from)).lte("created_at", almatyDayEndISO(to)).limit(20000)
+    supabaseBrowser().from("v_history").select("product_id, location_id, movement, qty")
+      .gte("business_date", from).lte("business_date", to).limit(20000)
       .then(({ data }) => setMv((data ?? []) as Mv[]));
   }, [from, to]);
 
@@ -70,11 +73,27 @@ export default function Dashboard() {
                 <Stat label="Приходов сегодня" v={t?.receipts_today} />
                 <Stat label="Расходов сегодня" v={t?.expenses_today} />
                 <Stat label="Перемещения" v={t ? `↗ ${t.outgoing_in_transit} · ↘ ${t.incoming_waiting}` : undefined} hint="отправлено в пути · ждёт приёма" />
+                {!!t?.open_shortages && <div className="col-span-2 rounded-xl bg-red-50 p-3 text-red-800"><b>Минус-лист: {t.open_shortages}</b> — продано больше, чем числилось</div>}
               </div>
             </div>
           );
         })}
       </div>
+
+      {shorts.length > 0 && (
+        <div className="card mt-4 border-red-300 p-4">
+          <h2 className="mb-1 font-bold text-red-800">Минус-лист: продано больше, чем числилось на складе</h2>
+          <p className="mb-2 text-sm text-slate-600">Закроется автоматически при следующем приходе этого продукта или при инвентаризации. Частые записи здесь — повод проверить приходы или рецептуру.</p>
+          <div className="divide-y">
+            {shorts.map((s) => (
+              <div key={s.id} className="flex flex-wrap gap-2 py-2 text-sm">
+                <b>{s.location_name}</b><span>{s.product_name}</span><b className="text-red-700">−{fmtNum(s.qty_open)} {s.unit_name}</b>
+                <span className="ml-auto text-xs text-slate-500">смена {s.business_date.split("-").reverse().join(".")}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {transit.length > 0 && (
         <div className="card mt-4 p-4">

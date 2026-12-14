@@ -51,6 +51,8 @@ export const MOVEMENT_LABEL: Record<string, string> = {
   sale: "Продажа (по рецептуре)",
   processing_out: "Обработка: списано сырьё",
   processing_in: "Обработка: получен продукт",
+  shortage_settle: "Погашение недостачи по продажам",
+  reversal: "Отмена ошибочной операции",
 };
 export const REASON_LABEL: Record<string, string> = {
   cooking: "Приготовление",
@@ -76,7 +78,7 @@ export const STATUS_COLOR: Record<string, string> = {
   discrepancy: "bg-red-100 text-red-800",
   cancelled: "bg-slate-200 text-slate-600",
 };
-export const ROLE_LABEL: Record<string, string> = { owner: "Владелец", manager: "Менеджер", worker: "Сотрудник" };
+export const ROLE_LABEL: Record<string, string> = { owner: "Владелец", manager: "Менеджер", worker: "Сотрудник", viewer: "Семья (просмотр + касса)" };
 
 /** понятный текст ошибки из Supabase/PostgreSQL */
 export function errText(e: unknown): string {

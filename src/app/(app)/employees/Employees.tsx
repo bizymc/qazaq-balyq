@@ -50,7 +50,7 @@ export default function Employees({ initial, meId }: { initial: Profile[]; meId:
             <Field label="Пароль" hint="Минимум 8 символов. Передайте сотруднику лично."><input className="input" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
             <Field label="Роль">
               <select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
-                <option value="worker">Сотрудник (повар)</option><option value="manager">Менеджер</option><option value="owner">Владелец / админ</option>
+                <option value="worker">Сотрудник (повар)</option><option value="viewer">Семья — только просмотр и отчёт кассы</option><option value="manager">Менеджер</option><option value="owner">Владелец / админ</option>
               </select>
             </Field>
             {f.role === "worker" && <label className="flex items-center gap-2"><input type="checkbox" checked={f.canInventory} onChange={(e) => setF({ ...f, canInventory: e.target.checked })} /> Разрешить инвентаризацию</label>}

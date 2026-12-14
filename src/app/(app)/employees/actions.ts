@@ -13,14 +13,14 @@ export async function createEmployee(input: { login: string; fullName: string; p
   if (!/^[a-z0-9._-]{3,32}$/.test(login)) return { ok: false, error: "Логин: 3–32 символа, латиница, цифры, точка, дефис" };
   if (input.password.length < 8) return { ok: false, error: "Пароль — минимум 8 символов" };
   if (!input.fullName.trim()) return { ok: false, error: "Введите имя сотрудника" };
-  if (!["owner", "manager", "worker"].includes(input.role)) return { ok: false, error: "Неверная роль" };
+  if (!["owner", "manager", "worker", "viewer"].includes(input.role)) return { ok: false, error: "Неверная роль" };
   const admin = supabaseAdmin();
   const { data, error } = await admin.auth.admin.createUser({ email: `${login}@${domain()}`, password: input.password, email_confirm: true });
   if (error || !data.user) {
     return { ok: false, error: /already|exists|registered/i.test(error?.message ?? "") ? "Такой логин уже занят" : error?.message ?? "Ошибка" };
   }
   const { error: pErr } = await admin.from("profiles").insert({
-    id: data.user.id, login, full_name: input.fullName.trim(), role: input.role, can_inventory: input.canInventory || input.role !== "worker",
+    id: data.user.id, login, full_name: input.fullName.trim(), role: input.role, can_inventory: input.role === "owner" || input.role === "manager" || (input.role === "worker" && input.canInventory),
   });
   if (pErr) { await admin.auth.admin.deleteUser(data.user.id); return { ok: false, error: pErr.message }; }
   revalidatePath("/employees");

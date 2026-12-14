@@ -11,6 +11,7 @@ const TYPES = [
   ["stock1", "1. Остатки Navoi"], ["stock2", "2. Остатки Esenjan"], ["stockAll", "3. Общий остаток"],
   ["receipts", "4. Приход за период"], ["expenses", "5. Расход за период"], ["transfers", "6. Перемещения"],
   ["inventory", "7. Инвентаризация"], ["diffs", "8. Недостачи и излишки"], ["product", "9. Движение продукта"], ["staff", "10. История работы сотрудников"],
+  ["shortages", "11. Минус-лист (продано больше, чем было)"],
 ] as const;
 type T = (typeof TYPES)[number][0];
 const needsPeriod = (t: T) => !t.startsWith("stock");
@@ -42,7 +43,7 @@ export default function Reports() {
   }
 
   async function hist(opts: { movements?: string[]; product?: string; user?: string }) {
-    let q = supabaseBrowser().from("v_history").select("*").gte("created_at", almatyDayStartISO(from)).lte("created_at", almatyDayEndISO(to)).order("id").limit(50000);
+    let q = supabaseBrowser().from("v_history").select("*").gte("business_date", from).lte("business_date", to).order("id").limit(50000);
     if (loc) q = q.eq("location_id", Number(loc));
     if (opts.movements) q = q.in("movement", opts.movements);
     if (opts.product) q = q.eq("product_id", opts.product);
@@ -52,11 +53,11 @@ export default function Reports() {
     return (data ?? []) as HistoryRow[];
   }
   const histCols = [
-    { key: "date", title: "Дата и время" }, { key: "loc", title: "Точка" }, { key: "op", title: "Операция" }, { key: "product", title: "Продукт" },
+    { key: "date", title: "Дата и время" }, { key: "bdate", title: "Смена" }, { key: "loc", title: "Точка" }, { key: "op", title: "Операция" }, { key: "product", title: "Продукт" },
     { key: "qty", title: "Количество", num: true }, { key: "unit", title: "Ед." }, { key: "user", title: "Сотрудник" }, { key: "reason", title: "Причина" },
     { key: "price", title: "Цена", num: true }, { key: "supplier", title: "Поставщик" }, { key: "comment", title: "Комментарий" },
   ];
-  const histRow = (r: HistoryRow) => ({ date: fmtDateTime(r.created_at), loc: r.location_name, op: MOVEMENT_LABEL[r.movement], product: r.product_name, qty: Number(r.qty), unit: r.unit_name,
+  const histRow = (r: HistoryRow) => ({ date: fmtDateTime(r.created_at), bdate: r.business_date?.split("-").reverse().join("."), loc: r.location_name, op: MOVEMENT_LABEL[r.movement], product: r.product_name, qty: Number(r.qty), unit: r.unit_name,
     user: r.user_name, reason: r.reason ? REASON_LABEL[r.reason] : "", price: r.unit_price, supplier: r.supplier ?? "", comment: r.comment ?? "" });
   const period = `${from.split("-").reverse().join(".")}–${to.split("-").reverse().join(".")}`;
 
@@ -75,6 +76,16 @@ export default function Reports() {
       return { title: `Остатки ${type === "stock1" ? "Navoi" : "Esenjan"}`, columns: [
         { key: "category_name", title: "Категория" }, { key: "product_name", title: "Продукт" }, { key: "qty", title: "Остаток", num: true }, { key: "unit_name", title: "Ед." }],
         rows: rows.filter((r) => Number(r[k]) > 0).map((r) => ({ ...r, qty: Number(r[k]) })) };
+    }
+    if (type === "shortages") {
+      let q = sb.from("v_shortages").select("*").gte("business_date", from).lte("business_date", to).order("created_at");
+      if (loc) q = q.eq("location_id", Number(loc));
+      const { data, error } = await q; if (error) throw error;
+      const ST: Record<string, string> = { open: "открыто", settled: "погашено приходом", resolved: "закрыто инвентаризацией" };
+      return { title: `Минус-лист за ${period}`, columns: [{ key: "bdate", title: "Смена" }, { key: "loc", title: "Точка" }, { key: "product", title: "Продукт" },
+        { key: "qty", title: "Не хватило", num: true }, { key: "open", title: "Ещё открыто", num: true }, { key: "unit", title: "Ед." }, { key: "status", title: "Статус" }],
+        rows: (data ?? []).map((s: { business_date: string; location_name: string; product_name: string; qty_initial: number; qty_open: number; unit_name: string; status: string }) => ({
+          bdate: s.business_date.split("-").reverse().join("."), loc: s.location_name, product: s.product_name, qty: Number(s.qty_initial), open: Number(s.qty_open), unit: s.unit_name, status: ST[s.status] })) };
     }
     if (type === "receipts") return { title: `Приход за ${period}`, columns: histCols, rows: (await hist({ movements: ["receipt", "initial"] })).map(histRow) };
     if (type === "expenses") return { title: `Расход за ${period}`, columns: histCols, rows: (await hist({ movements: ["expense", "sale", "processing_out"] })).map(histRow) };

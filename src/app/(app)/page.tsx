@@ -12,12 +12,12 @@ const MAIN = [
   { href: "/history", icon: "🕘", title: "История", desc: "Все операции" },
 ];
 const EXTRA = [
-  { href: "/sales", icon: "🧾", title: "Продажи", desc: "Ручной ввод продаж" },
+  { href: "/sales", icon: "🧾", title: "Продажи", desc: "Отчёт кассы PDF" },
   { href: "/processing", icon: "🔪", title: "Обработка", desc: "Очистка рыбы, выход" },
 ];
 const OWNER = [
-  { href: "/dashboard", icon: "📊", title: "Dashboard", desc: "Обе точки сразу", roles: ["owner", "manager"] },
-  { href: "/reports", icon: "📑", title: "Отчёты", desc: "Excel, CSV, PDF", roles: ["owner", "manager"] },
+  { href: "/dashboard", icon: "📊", title: "Dashboard", desc: "Обе точки сразу", roles: ["owner", "manager", "viewer"] },
+  { href: "/reports", icon: "📑", title: "Отчёты", desc: "Excel, CSV, PDF", roles: ["owner", "manager", "viewer"] },
   { href: "/products", icon: "🐟", title: "Все продукты", desc: "Каталог", roles: ["owner"] },
   { href: "/menu", icon: "🍽", title: "Рецептуры", desc: "Меню, сеты, нормы", roles: ["owner"] },
   { href: "/employees", icon: "👥", title: "Сотрудники", desc: "Аккаунты и роли", roles: ["owner"] },
@@ -29,6 +29,10 @@ export default async function Home() {
   const { count } = await supabase.from("transfers").select("id", { count: "exact", head: true })
     .eq("to_location_id", location!).in("status", ["sent", "in_transit"]);
   const owner = OWNER.filter((t) => t.roles.includes(profile.role));
+  const viewer = profile.role === "viewer";
+  // семья: только просмотр и отчёт кассы, без кнопок склада
+  const main = viewer ? MAIN.filter((t) => ["/stock", "/history"].includes(t.href)) : MAIN;
+  const extra = viewer ? EXTRA.filter((t) => t.href === "/sales") : EXTRA;
   const Tile = ({ t, badge }: { t: { href: string; icon: string; title: string; desc: string }; badge?: number }) => (
     <Link href={t.href} className="card relative flex flex-col gap-1 p-4 active:scale-[.98] sm:p-5">
       <span className="text-3xl">{t.icon}</span>
@@ -41,10 +45,11 @@ export default async function Home() {
     <div>
       <p className="mb-4 text-slate-500">{profile.full_name} · {ROLE_LABEL[profile.role]}</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {MAIN.map((t) => <Tile key={t.href} t={t} badge={t.href === "/transfer" ? count ?? 0 : undefined} />)}
+        {viewer && <Tile t={{ href: "/sales", icon: "📄", title: "Загрузить отчёт кассы", desc: "Каждый день после смены" }} />}
+        {main.map((t) => <Tile key={t.href} t={t.href === "/transfer" && count ? { ...t, href: "/transfer?tab=incoming" } : t} badge={t.href === "/transfer" ? count ?? 0 : undefined} />)}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {EXTRA.map((t) => <Tile key={t.href} t={t} />)}
+        {extra.filter((t) => !viewer).map((t) => <Tile key={t.href} t={t} />)}
       </div>
       {owner.length > 0 && (
         <>

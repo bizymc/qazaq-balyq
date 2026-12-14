@@ -4,14 +4,14 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { useApp } from "@/components/AppContext";
 import { useToast } from "@/components/Toast";
 import { useStock, qtyAt } from "@/components/useStock";
-import { Empty, Field, PageTitle, Segmented, Spinner } from "@/components/ui";
-import { LOCATIONS, errText, fmtNum, locName, newRequestId, parseNum } from "@/lib/format";
+import { CurrentLocation, Empty, Field, PageTitle, Spinner } from "@/components/ui";
+import { errText, fmtNum, locName, newRequestId, parseNum } from "@/lib/format";
 
 export default function InventoryPage() {
   const { profile, location } = useApp();
   const toast = useToast();
   const { rows, loading, reload } = useStock();
-  const [loc, setLoc] = useState<number>(location);
+  const loc = location;
   const [cat, setCat] = useState("all");
   const [onlyStock, setOnlyStock] = useState(true);
   const [q, setQ] = useState("");
@@ -25,7 +25,7 @@ export default function InventoryPage() {
   useEffect(() => { try { setActual(JSON.parse(localStorage.getItem(draftKey) || "{}")); } catch { setActual({}); } }, [draftKey]);
   useEffect(() => { try { localStorage.setItem(draftKey, JSON.stringify(actual)); } catch {} }, [actual, draftKey]);
 
-  const allowed = profile.role !== "worker" || profile.can_inventory;
+  const allowed = profile.role === "owner" || profile.role === "manager" || (profile.role === "worker" && profile.can_inventory);
   const cats = useMemo(() => Array.from(new Set(rows.map((r) => r.category_name))), [rows]);
   const list = rows.filter((r) => (cat === "all" || r.category_name === cat)
     && (!onlyStock || qtyAt(r, loc) > 0 || actual[r.product_id] !== undefined)
@@ -51,7 +51,7 @@ export default function InventoryPage() {
     <div>
       <PageTitle title="📋 Инвентаризация" subtitle="Пересчитайте продукты и введите факт" />
       <div className="card mb-3 space-y-3 p-4">
-        <Segmented value={loc} onChange={setLoc} options={LOCATIONS.map((l) => ({ value: l.id, label: l.name }))} />
+        <CurrentLocation name={locName(loc)} />
         <input className="input" placeholder="🔍 Поиск продукта" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
           <button className={cat === "all" ? "chip-on" : "chip-off"} onClick={() => setCat("all")}>Все</button>

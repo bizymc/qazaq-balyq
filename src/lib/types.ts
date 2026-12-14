@@ -1,4 +1,4 @@
-export type Role = "owner" | "manager" | "worker";
+export type Role = "owner" | "manager" | "worker" | "viewer";
 export type LocationId = 1 | 2;
 
 export interface Profile {
@@ -54,6 +54,9 @@ export interface HistoryRow {
   supplier: string | null;
   comment: string | null;
   transfer_id: string | null;
+  business_date: string;
+  reversal_of: string | null;
+  is_reversed: boolean;
 }
 
 export interface TransferItem {

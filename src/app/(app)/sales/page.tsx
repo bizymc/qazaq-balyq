@@ -5,10 +5,29 @@ import { useApp } from "@/components/AppContext";
 import { useToast } from "@/components/Toast";
 import { Field, PageTitle, Segmented } from "@/components/ui";
 import { LOCATIONS, errText, fmtMoney, newRequestId } from "@/lib/format";
+import { PosImport } from "@/components/PosImport";
 
 type MenuItem = { id: string; name: string; section: string; price: number | null; recipe_confirmed: boolean };
 
 export default function SalesPage() {
+  const { profile } = useApp();
+  const canImport = profile.role !== "worker";
+  const canManual = profile.role === "owner";
+  const [tab, setTab] = useState<"pos" | "manual">("pos");
+  if (!canImport) return (
+    <div className="mx-auto max-w-2xl"><PageTitle title="🧾 Продажи" />
+      <div className="card p-5 text-slate-600">Продажи вносятся через отчёт кассы — это делает владелец или семья. Сотруднику здесь ничего делать не нужно.</div></div>
+  );
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageTitle title="🧾 Продажи" subtitle="Отчёт кассы или ручной ввод" />
+      {canManual && <div className="mb-4"><Segmented value={tab} onChange={setTab} options={[{ value: "pos", label: "📄 Отчёт кассы" }, { value: "manual", label: "✍️ Вручную" }]} /></div>}
+      {tab === "pos" ? <PosImport /> : <ManualSales />}
+    </div>
+  );
+}
+
+function ManualSales() {
   const { location } = useApp();
   const toast = useToast();
   const [loc, setLoc] = useState<number>(location);
@@ -38,8 +57,7 @@ export default function SalesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <PageTitle title="🧾 Продажи" subtitle="Ручной ввод, пока нет интеграции с кассой" />
+    <div>
       <div className="card space-y-3 p-4">
         <Segmented value={loc} onChange={setLoc} options={LOCATIONS.map((l) => ({ value: l.id, label: l.name }))} />
         <input className="input" placeholder="🔍 Блюдо" value={q} onChange={(e) => setQ(e.target.value)} />
